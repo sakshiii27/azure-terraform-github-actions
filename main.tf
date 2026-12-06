@@ -99,3 +99,54 @@ resource "azurerm_mssql_database" "db" {
   sku_name    = "Basic"
   max_size_gb = 2
 }
+
+resource "azurerm_log_analytics_workspace" "law" {
+  name                = "law-learning"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+}
+
+resource "azurerm_monitor_action_group" "ag" {
+  name                = "ag-learning"
+  resource_group_name = azurerm_resource_group.rg.name
+  short_name          = "learnalert"
+
+  email_receiver {
+    name          = "owner"
+    email_address = var.alert_email
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "cpu" {
+  name                = "alert-vm-high-cpu"
+  resource_group_name = azurerm_resource_group.rg.name
+  scopes              = [azurerm_linux_virtual_machine.vm.id]
+  description         = "Alert when VM CPU is above 80 percent"
+  severity            = 2
+  frequency           = "PT1M"
+  window_size         = "PT5M"
+
+  criteria {
+    metric_namespace = "Microsoft.Compute/virtualMachines"
+    metric_name      = "Percentage CPU"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 80
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.ag.id
+  }
+}
+
+resource "azurerm_monitor_diagnostic_setting" "vm_metrics" {
+  name                       = "diag-vm-metrics"
+  target_resource_id         = azurerm_linux_virtual_machine.vm.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.law.id
+
+  enabled_metric {
+    category = "AllMetrics"
+  }
+}
